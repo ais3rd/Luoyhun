@@ -4,8 +4,8 @@
 - **Frontend:** React Native + TypeScript — enables native Android microphone/filesystem access with strict type safety across state transitions.
 - **Local LLM Engine:** `llama.rn` (`llama.cpp` bindings) running quantized `Qwen1.5-0.5B-Chat-Q4_K_M.gguf` (~400 MB) — zero API cost, complete offline privacy, and fast local inference.
 - **Structured Output Enforcement:** GBNF grammar / JSON schema constraint (`{"items": ["string"]}`) on extraction calls — prevents the 0.5B model from returning conversational filler or broken JSON.
-- **Speech-to-Text (STT):** Local on-device `whisper.cpp` or native Android `SpeechRecognizer` — zero-latency transcription with an inline text-input fallback if mic permissions fail.
-- **Local Database:** `op-sqlite` / `expo-sqlite` — atomic transactional writes when locking blocks and relational separation between sessions and items.
+- **Speech-to-Text (STT):** Local on-device `whisper.cpp` only — zero-latency transcription with an inline text-input fallback if mic permissions fail. (`SpeechRecognizer` disallowed per `security/security-privacy-spec.md` §8.4.)
+- **Local Database:** `op-sqlite` — atomic transactional writes when locking blocks and relational separation between sessions and items. (Bare RN; no Expo. SQLCipher planned per `security/security-decisions.md`.)
 - **Backend / Auth:** None for v1 — single-user local-first architecture removes network failure modes and auth complexity.
 
 ## Data Models & Relationships
@@ -16,6 +16,7 @@
    - `started_at` (TEXT, ISO-8601)
    - `completed_at` (TEXT, Nullable)
    - `current_block` (INTEGER: `1` = Tasks, `2` = Habits, `3` = Notes, `4` = Finished)
+   - `status` (TEXT: `'active' | 'abandoned'` — archived sessions excluded from OutputScreen)
    - `raw_transcript_b1`, `raw_transcript_b2`, `raw_transcript_b3` (TEXT, Nullable backups)
 
 2. **`captured_items`**
@@ -26,6 +27,8 @@
    - `is_completed` (INTEGER: `0 | 1`)
    - `last_completed_date` (TEXT, Nullable `YYYY-MM-DD`)
    - `created_at` (TEXT, ISO-8601)
+
+Session archival, single-active-session invariant, and write serialization: see `security/security-decisions.md`.
 
 ## Data Flow & State Boundaries
 1. **Capture Flow (`InputScreen`):** TypeScript state machine controls `current_block` (`1 -> 2 -> 3`). When the user taps "Lock & Next", the active transcript is sent to `BlockExtractionController`.
