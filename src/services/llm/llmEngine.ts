@@ -30,6 +30,8 @@ export const EXTRACTION_GRAMMAR = String.raw`root   ::= "{" ws "\"items\"" ws ":
 string ::= "\"" ([^"\\\x7F\x00-\x1F] | "\\" (["\\bfnrt] | "u" [0-9a-fA-F]{4}))* "\"" ws
 ws     ::= [ \t\n\r]*`;
 
+export const MAX_TRANSCRIPT_LENGTH = 4000;
+
 function isBlockNumber(value: number): value is BlockNumber {
   return value === 1 || value === 2 || value === 3;
 }
@@ -106,16 +108,22 @@ export async function extractBlockItems(
     return [];
   }
 
-  const prompt = PROMPT_MODULES[blockNumber].buildPrompt(trimmed);
+  // Truncate rather than reject so a long dump never loses the earlier instructions.
+  const bounded =
+    trimmed.length > MAX_TRANSCRIPT_LENGTH
+      ? trimmed.slice(0, MAX_TRANSCRIPT_LENGTH)
+      : trimmed;
+
+  const prompt = PROMPT_MODULES[blockNumber].buildPrompt(bounded);
 
   let rawOutput = '';
   try {
     await runtime.resetContext();
     rawOutput = await runtime.complete({ prompt, grammar: EXTRACTION_GRAMMAR });
   } catch {
-    return splitTranscriptFallback(trimmed);
+    return splitTranscriptFallback(bounded);
   }
 
   const parsed = extractItemsFromModelOutput(rawOutput);
-  return parsed ?? splitTranscriptFallback(trimmed);
+  return parsed ?? splitTranscriptFallback(bounded);
 }

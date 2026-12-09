@@ -41,3 +41,5 @@
 ## What We Decided Against (and Why)
 - **Single-prompt multi-turn LLM state:** Rejected because 0.5B parameter models lose instruction adherence over long contexts; isolated per-block prompts keep accuracy high.
 - **Cloud LLM APIs:** Rejected to eliminate latency, recurring token costs, and offline failure.
+
+Security & privacy spec: see security/security-privacy-spec.md

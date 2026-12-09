@@ -22,9 +22,11 @@ CREATE TABLE IF NOT EXISTS dump_sessions (
   started_at TEXT NOT NULL,
   completed_at TEXT,
   current_block INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'active',
   raw_transcript_b1 TEXT,
   raw_transcript_b2 TEXT,
-  raw_transcript_b3 TEXT
+  raw_transcript_b3 TEXT,
+  active_flag INTEGER GENERATED ALWAYS AS (CASE WHEN current_block < 4 THEN 1 ELSE NULL END) VIRTUAL
 );
 
 CREATE TABLE IF NOT EXISTS captured_items (
@@ -40,6 +42,9 @@ CREATE TABLE IF NOT EXISTS captured_items (
 
 CREATE INDEX IF NOT EXISTS idx_captured_items_session_id
   ON captured_items (session_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_dump_sessions_single_active
+  ON dump_sessions (active_flag);
 `;
 
 export function initSchema(db: SqliteDb): void {

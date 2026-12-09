@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   EXTRACTION_GRAMMAR,
+  MAX_TRANSCRIPT_LENGTH,
   extractBlockItems,
   splitTranscriptFallback,
 } from '../src/services/llm/llmEngine.ts';
@@ -143,8 +144,21 @@ test('extractBlockItems rejects an invalid block number', async () => {
   );
 });
 
-test('splitTranscriptFallback splits sentences, commas and conjunctions', () => {
-  assert.deepEqual(
+test('extractBlockItems caps oversized transcripts before prompting the model', async () => {
+  assert.equal(MAX_TRANSCRIPT_LENGTH, 4000);
+  const runtime = new FakeRuntime(() => JSON.stringify({ items: ['ok'] }));
+  const transcript =
+    'x'.repeat(MAX_TRANSCRIPT_LENGTH + 500) + 'TAIL_MARKER_SHOULD_NEVER_APPEAR';
+
+  await extractBlockItems(1, transcript, runtime);
+
+  const request = runtime.completions[0];
+  assert.ok(request);
+  assert.doesNotMatch(request.prompt, /TAIL_MARKER_SHOULD_NEVER_APPEAR/);
+  assert.ok(request.prompt.includes('x'.repeat(64)));
+});
+
+test('splitTranscriptFallback splits sentences, commas and conjunctions', () => {  assert.deepEqual(
     splitTranscriptFallback('buy milk. email professor, and call mom'),
     ['buy milk', 'email professor', 'call mom'],
   );

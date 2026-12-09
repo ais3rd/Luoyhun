@@ -52,11 +52,11 @@ test('initSchema creates the dump_sessions and captured_items tables', () => {
   assert.ok(names.includes('captured_items'));
 });
 
-test('commitBlockItems(block 1) inserts task items, saves b1 transcript, advances to block 2', () => {
+test('commitBlockItems(block 1) inserts task items, saves b1 transcript, advances to block 2', async () => {
   const db = makeDb();
   seedSession(db);
 
-  commitBlockItems(db, 'session-1', 1, 'raw block one', [
+  await commitBlockItems(db, 'session-1', 1, 'raw block one', [
     'buy milk',
     'email professor',
   ]);
@@ -67,11 +67,11 @@ test('commitBlockItems(block 1) inserts task items, saves b1 transcript, advance
   assert.equal(session.raw_transcript_b1, 'raw block one');
 });
 
-test('commitBlockItems(block 2) inserts habit items and saves b2 transcript', () => {
+test('commitBlockItems(block 2) inserts habit items and saves b2 transcript', async () => {
   const db = makeDb();
   seedSession(db);
 
-  commitBlockItems(db, 'session-1', 2, 'raw block two', ['drink water']);
+  await commitBlockItems(db, 'session-1', 2, 'raw block two', ['drink water']);
 
   assert.deepEqual(itemCategoryCount(db), { habit: 1 });
   const session = sessionRow(db);
@@ -79,11 +79,11 @@ test('commitBlockItems(block 2) inserts habit items and saves b2 transcript', ()
   assert.equal(session.raw_transcript_b2, 'raw block two');
 });
 
-test('commitBlockItems(block 3) inserts note items and saves b3 transcript', () => {
+test('commitBlockItems(block 3) inserts note items and saves b3 transcript', async () => {
   const db = makeDb();
   seedSession(db);
 
-  commitBlockItems(db, 'session-1', 3, 'raw block three', ['idea: app']);
+  await commitBlockItems(db, 'session-1', 3, 'raw block three', ['idea: app']);
 
   assert.deepEqual(itemCategoryCount(db), { note: 1 });
   const session = sessionRow(db);
@@ -91,23 +91,25 @@ test('commitBlockItems(block 3) inserts note items and saves b3 transcript', () 
   assert.equal(session.raw_transcript_b3, 'raw block three');
 });
 
-test('commitBlockItems rejects an invalid block number', () => {
+test('commitBlockItems rejects an invalid block number', async () => {
   const db = makeDb();
   seedSession(db);
   const invalid = 4 as unknown as BlockNumber;
 
-  assert.throws(
+  await assert.rejects(
     () => commitBlockItems(db, 'session-1', invalid, 'raw', ['x']),
     /invalid block/i,
   );
 });
 
-test('commitBlockItems rolls back entirely when an insert fails', () => {
+test('commitBlockItems rolls back entirely when an insert fails', async () => {
   const db = makeDb();
   seedSession(db);
   const withNull = ['valid item', null] as unknown as string[];
 
-  assert.throws(() => commitBlockItems(db, 'session-1', 1, 'raw', withNull));
+  await assert.rejects(() =>
+    commitBlockItems(db, 'session-1', 1, 'raw', withNull),
+  );
 
   const count = (
     db.prepare('SELECT COUNT(*) AS count FROM captured_items').get() as {
@@ -120,7 +122,7 @@ test('commitBlockItems rolls back entirely when an insert fails', () => {
   assert.equal(session.raw_transcript_b1, null);
 });
 
-test('resetDailyHabits resets only habits completed before today', () => {
+test('resetDailyHabits resets only habits completed before today', async () => {
   const db = makeDb();
   seedSession(db);
   const insert = db.prepare(
@@ -131,7 +133,7 @@ test('resetDailyHabits resets only habits completed before today', () => {
   insert.run('t-old', 'session-1', 'task', 'old task', 1, '2026-12-08', '2026-12-08');
   insert.run('n-old', 'session-1', 'note', 'old note', 1, '2026-12-08', '2026-12-08');
 
-  const changed = resetDailyHabits(db, '2026-12-09');
+  const changed = await resetDailyHabits(db, '2026-12-09');
 
   assert.equal(changed, 1);
   const isCompleted = (id: string): number => {
