@@ -6,6 +6,7 @@ import { runMigrations } from '../src/db/migrator.ts';
 import type { SqliteDb } from '../src/db/schema.ts';
 import {
   commitBlockItems,
+  getActiveItems,
   resetDailyHabits,
   startNewSession,
   toggleItemComplete,
@@ -187,6 +188,31 @@ test('a failed write does not block later writes in the queue', async () => {
     db.prepare('SELECT content FROM captured_items').all() as { content: string }[]
   ).map(row => row.content);
   assert.deepEqual(contents, ['fine']);
+});
+
+test('getActiveItems excludes abandoned sessions and buckets by category', () => {
+  const db = freshDb();
+  const insertSession = db.prepare(
+    'INSERT INTO dump_sessions (id, started_at, current_block, status) VALUES (?, ?, ?, ?)',
+  );
+  insertSession.run('abandoned', '2026-12-09T00:00:00.000Z', 4, 'abandoned');
+  insertSession.run('active', '2026-12-09T01:00:00.000Z', 2, 'active');
+
+  const insertItem = db.prepare(
+    'INSERT INTO captured_items (id, session_id, category, content, is_completed, last_completed_date, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)',
+  );
+  insertItem.run('hidden-task', 'abandoned', 'task', 'stale task', 0, '2026-12-09T00:00:00.000Z');
+  insertItem.run('task-late', 'active', 'task', 'second task', 0, '2026-12-09T02:00:00.000Z');
+  insertItem.run('note-1', 'active', 'note', 'a note', 0, '2026-12-09T03:00:00.000Z');
+  insertItem.run('habit-1', 'active', 'habit', 'done habit', 1, '2026-12-09T01:30:00.000Z');
+  insertItem.run('task-early', 'active', 'task', 'first task', 0, '2026-12-09T01:45:00.000Z');
+
+  const buckets = getActiveItems(db);
+
+  assert.deepEqual(buckets.tasks.map(item => item.id), ['task-early', 'task-late']);
+  assert.deepEqual(buckets.habits.map(item => item.id), ['habit-1']);
+  assert.deepEqual(buckets.notes.map(item => item.id), ['note-1']);
+  assert.equal(buckets.habits[0]?.is_completed, 1);
 });
 
 test('resetDailyHabits still resets only stale habits', async () => {

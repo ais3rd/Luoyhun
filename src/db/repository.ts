@@ -1,4 +1,5 @@
 import type { BlockNumber, ItemCategory, SqliteDb } from './schema';
+import type { CapturedItem } from '../types/domain';
 
 const BLOCK_CATEGORY: Record<BlockNumber, ItemCategory> = {
   1: 'task',
@@ -110,25 +111,61 @@ export async function startNewSession(
   db: SqliteDb,
   options: StartNewSessionOptions = {},
 ): Promise<string> {
+  return enqueueWrite(() => createSessionSync(db, options));
+}
+
+export function createSessionSync(
+  db: SqliteDb,
+  options: StartNewSessionOptions = {},
+): string {
   const now = options.now ?? (() => new Date());
   const makeId = options.generateId ?? generateId;
 
-  return enqueueWrite(() =>
-    runTransaction(db, () => {
-      const timestamp = now().toISOString();
-      const id = makeId();
+  return runTransaction(db, () => {
+    const timestamp = now().toISOString();
+    const id = makeId();
 
-      db.prepare(
-        "UPDATE dump_sessions SET status = 'abandoned', completed_at = ?, current_block = 4 WHERE current_block < 4",
-      ).run(timestamp);
+    db.prepare(
+      "UPDATE dump_sessions SET status = 'abandoned', completed_at = ?, current_block = 4 WHERE current_block < 4",
+    ).run(timestamp);
 
-      db.prepare(
-        "INSERT INTO dump_sessions (id, started_at, current_block, status) VALUES (?, ?, 1, 'active')",
-      ).run(id, timestamp);
+    db.prepare(
+      "INSERT INTO dump_sessions (id, started_at, current_block, status) VALUES (?, ?, 1, 'active')",
+    ).run(id, timestamp);
 
-      return id;
-    }),
-  );
+    return id;
+  });
+}
+
+export interface ActiveItemBuckets {
+  tasks: CapturedItem[];
+  habits: CapturedItem[];
+  notes: CapturedItem[];
+}
+
+export function getActiveItems(db: SqliteDb): ActiveItemBuckets {
+  const rows = db
+    .prepare(
+      `SELECT ci.id, ci.session_id, ci.category, ci.content, ci.is_completed,
+              ci.last_completed_date, ci.created_at
+         FROM captured_items ci
+         JOIN dump_sessions ds ON ds.id = ci.session_id
+        WHERE ds.status <> 'abandoned'
+        ORDER BY ci.created_at ASC`,
+    )
+    .all() as CapturedItem[];
+
+  const buckets: ActiveItemBuckets = { tasks: [], habits: [], notes: [] };
+  for (const row of rows) {
+    if (row.category === 'task') {
+      buckets.tasks.push(row);
+    } else if (row.category === 'habit') {
+      buckets.habits.push(row);
+    } else if (row.category === 'note') {
+      buckets.notes.push(row);
+    }
+  }
+  return buckets;
 }
 
 export async function toggleItemComplete(

@@ -3,6 +3,9 @@ import { block1TasksPrompt } from './prompts/block1TasksPrompt.ts';
 import { block2HabitsPrompt } from './prompts/block2HabitsPrompt.ts';
 import { block3NotesPrompt } from './prompts/block3NotesPrompt.ts';
 import { DEFAULT_MODEL_PATH, LlamaRnRuntime } from './llamaRnRuntime.ts';
+import { cleanPhrase, splitTranscriptFallback } from './transcriptSplit.ts';
+
+export { splitTranscriptFallback } from './transcriptSplit.ts';
 
 export interface LlmCompletionRequest {
   prompt: string;
@@ -34,21 +37,6 @@ export const MAX_TRANSCRIPT_LENGTH = 4000;
 
 function isBlockNumber(value: number): value is BlockNumber {
   return value === 1 || value === 2 || value === 3;
-}
-
-function cleanPhrase(value: string): string {
-  return value
-    .replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-export function splitTranscriptFallback(transcript: string): string[] {
-  return transcript
-    .split(/[\n\r]+|[.!?;]+|,\s*/g)
-    .flatMap(segment => segment.split(/(?:^|\s+)(?:and|then|also)\s+/i))
-    .map(cleanPhrase)
-    .filter(phrase => phrase.length > 0);
 }
 
 function tryParseJson(value: string): unknown {
